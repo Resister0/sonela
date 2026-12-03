@@ -17,14 +17,16 @@
 const ECHO_SITE = "https://echoclip.link";
 const ECHO_CALLS = new Set(["POST /auth/start", "POST /auth/verify", "POST /auth/logout", "GET /admin/stats", "POST /admin/release",
   "POST /admin/takedown", "POST /admin/profile-takedown", "POST /admin/profile-handle", "POST /admin/badge", "GET /admin/mods", "POST /admin/mods",
-  "GET /admin/premium", "POST /admin/premium"]);
+  "GET /admin/premium", "POST /admin/premium", "POST /admin/person",
+  // the People tab's panel: what /mod does for one person (the admin's session counts as a moderator there)
+  "GET /mod/person", "POST /mod/suspend", "POST /mod/warn", "POST /mod/note", "POST /mod/clean", "POST /mod/hide", "POST /mod/restore", "POST /mod/hidec", "POST /mod/dismiss"]);
 const DAY = 86400;
 const utcDay = (t) => new Date(t * 1000).toISOString().slice(0, 10);
 const attr = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const HEAD = {
   "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "x-content-type-options": "nosniff",
   "referrer-policy": "same-origin", "x-frame-options": "DENY",
-  "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://echoclip.link; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...HEAD, "content-type": "application/json" } });
 
