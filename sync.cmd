@@ -1,10 +1,10 @@
 @echo off
 rem Sonela site (Windows) - get the newest version from GitHub and save your changes there (like Echo's / Aimdot's sync.cmd).
 rem THIS REPO IS PUBLIC (github.com/Resister0/sonela). "git add -A" is OK here only because nothing private lives in this
-rem folder: no notes, no keys, no CLAUDE.md. Never put private files here. As a safety net the script stops if a change
-rem contains a word from ..\private-words.txt (private master repo) or a home path. Not while Claude sessions are working in this folder: it saves EVERYTHING.
+rem folder: no notes, no keys. Never put private files here. As a safety net the script stops if a change
+rem contains a word from ..\private-words.txt (private master repo) or a home path. Not while something else is working in this folder: it saves EVERYTHING.
 cd /d "%~dp0"
-rem Sonela master (..\CLAUDE.md, its own private repo Resister0/sonela-dev): save + get it first, whichever repo is synced
+rem Sonela master folder (its own private repo): save + get it first, whichever repo is synced
 if exist "%~dp0..\.git" (
   git -C "%~dp0.." add -A
   git -C "%~dp0.." diff --cached --quiet || git -C "%~dp0.." commit -q -m "Sync (Windows)"

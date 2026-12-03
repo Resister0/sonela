@@ -145,6 +145,21 @@ test("an app's numbers come in the page's own shape (Echo's /admin/stats parts)"
   assert.equal(j.apps.latest, null);   // the fake GitHub has no release
 });
 
+test("the date bar's range: ?days= sends that many days (14..400), the today / 7 / 30-day sums stay the same", async () => {
+  const j = await (await call(env(), "/admin/app/aimdot/stats?days=90", { headers: signed })).json();
+  assert.equal(j.site.daily.length, 90);
+  assert.equal(j.site.daily.at(-1).day, day(0));
+  assert.equal(j.apps.rows.find((r) => r.day === day(60) && r.k === "inst:windows").n, 9);   // 60 days back is in it now
+  assert.deepEqual(j.installs, { total: 10, windows: 9, linux: 1, d1: 0, d7: 1, d30: 1 }); // ...but not in "30 days"
+  assert.deepEqual(j.site.keys["dl:windows-portable"], [0, 6, 6]);
+  assert.equal(j.apps.first, day(60));
+  assert.equal((await (await call(env(), "/admin/app/aimdot/stats?days=9999", { headers: signed })).json()).site.daily.length, 400);
+  assert.equal((await (await call(env(), "/admin/app/aimdot/stats?days=x", { headers: signed })).json()).site.daily.length, 30);
+  const e = env();
+  await call(e, "/admin/echo/admin/stats?days=120", { headers: signed });
+  assert.equal(e._sent[0].url, "https://echoclip.link/admin/stats?days=120");
+});
+
 test("no database yet: the numbers are zeros with a note", async () => {
   const j = await (await call(env({ STATS: undefined }), "/admin/app/lasso/stats", { headers: signed })).json();
   assert.equal(j.installs.total, 0);

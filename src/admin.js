@@ -16,7 +16,8 @@
 
 const ECHO_SITE = "https://echoclip.link";
 const ECHO_CALLS = new Set(["POST /auth/start", "POST /auth/verify", "POST /auth/logout", "GET /admin/stats", "POST /admin/release",
-  "POST /admin/takedown", "POST /admin/profile-takedown", "POST /admin/profile-handle", "GET /admin/mods", "POST /admin/mods"]);
+  "POST /admin/takedown", "POST /admin/profile-takedown", "POST /admin/profile-handle", "POST /admin/badge", "GET /admin/mods", "POST /admin/mods",
+  "GET /admin/premium", "POST /admin/premium"]);
 const DAY = 86400;
 const utcDay = (t) => new Date(t * 1000).toISOString().slice(0, 10);
 const attr = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -83,7 +84,9 @@ async function passOn(req, env, p) {
   const h = new Headers();
   for (const k of ["content-type", "authorization", "user-agent"]) if (req.headers.get(k)) h.set(k, req.headers.get(k));
   h.set("cf-connecting-ip", req.headers.get("cf-connecting-ip") || "?");   // Echo's limits per network
-  const r = await env.ECHO_WEB.fetch(new Request(ECHO_SITE + p, { method: req.method, headers: h, body }));
+  // a GET keeps its query (29 Nov 2026: /admin/stats?days= - how far back the date bar goes)
+  const q = req.method === "GET" ? new URL(req.url).search : "";
+  const r = await env.ECHO_WEB.fetch(new Request(ECHO_SITE + p + q, { method: req.method, headers: h, body }));
   return new Response(r.body, { status: r.status, headers: { ...HEAD, "content-type": r.headers.get("content-type") || "application/json" } });
 }
 
@@ -93,7 +96,8 @@ async function appStats(req, env, opts, id) {
   const app = opts.apps[id];
   if (!app) return json({ error: "No such app" }, 404);
   const latest = await Promise.resolve(opts.latest ? opts.latest(id) : null).catch(() => null);
-  return json(await liteStats(env.STATS, id, app, latest || null));
+  const days = Math.min(400, Math.max(14, parseInt(new URL(req.url).searchParams.get("days") || "", 10) || 30));
+  return json(await liteStats(env.STATS, id, app, latest || null, undefined, days));
 }
 
 // One app's numbers in the shape of Echo's /admin/stats (the parts the page draws for "lite" apps):
@@ -101,8 +105,9 @@ async function appStats(req, env, opts, id) {
 //         appch:<os>:<stable|beta|dev> (the update channel of those copies); latest; today}
 //   site: {keys: {"dl:<button>": [today, 7 days, 30 days]}, daily: [{day, downloads, dlw, dll, visitors: 0, views: 0}]}
 //   installs: {total, windows, linux, d1, d7, d30}
-export async function liteStats(DB, id, app, latest, at = Math.floor(Date.now() / 1000)) {
-  const today = utcDay(at), d30 = [...Array(30)].map((_, i) => utcDay(at - (29 - i) * DAY));
+// span = days of daily numbers (the page's date bar pages back, 29 Nov 2026); the [today, 7, 30 days] sums stay 30 days
+export async function liteStats(DB, id, app, latest, at = Math.floor(Date.now() / 1000), span = 30) {
+  const len = Math.max(30, span), today = utcDay(at), d30 = [...Array(len)].map((_, i) => utcDay(at - (len - 1 - i) * DAY));
   const out = {
     at, lite: true, app: { id, name: app.name },
     apps: { rows: [], latest, today, uniq: null, lite: true,
@@ -116,10 +121,12 @@ export async function liteStats(DB, id, app, latest, at = Math.floor(Date.now() 
       + (DB ? "" : " (No database yet - wrangler.toml: STATS.)"),
   };
   if (!DB) return out;
-  const [rows, inst] = (await DB.batch([
+  const [rows, inst, first] = (await DB.batch([
     DB.prepare("SELECT day, kind, os, version, SUM(n) AS n FROM daily WHERE app = ?1 AND day >= ?2 GROUP BY day, kind, os, version").bind(id, d30[0]),
     DB.prepare("SELECT os, SUM(n) AS n FROM daily WHERE app = ?1 AND kind = 'install' GROUP BY os").bind(id),
+    DB.prepare("SELECT MIN(day) AS d FROM daily WHERE app = ?1").bind(id),
   ])).map((r) => (r && r.results) || []);
+  out.apps.first = (first[0] && first[0].d) || null;
   const sys = (os) => (String(os).startsWith("windows") ? "windows" : String(os).startsWith("linux") ? "linux" : null);
   const keyed = new Map(), age = (d) => Math.round((Date.parse(today) - Date.parse(d)) / 864e5);
   const add = (day, k, n) => { const x = `${day} ${k}`; keyed.set(x, (keyed.get(x) || 0) + n); };
@@ -130,12 +137,12 @@ export async function liteStats(DB, id, app, latest, at = Math.floor(Date.now() 
     else if (r.kind === "channel" && os) add(r.day, `appch:${os}:${r.version}`, n);   // update channel (21 Nov 2026)
     else if (r.kind === "install" && os) {
       add(r.day, `inst:${os}`, n);
-      const a = age(r.day); if (a < 1) out.installs.d1 += n; if (a < 7) out.installs.d7 += n; out.installs.d30 += n;
+      const a = age(r.day); if (a < 1) out.installs.d1 += n; if (a < 7) out.installs.d7 += n; if (a < 30) out.installs.d30 += n;
     } else if (r.kind === "download") {
       const d = out.site.daily[idx.get(r.day)];
       if (d) { d.downloads += n; if (os === "linux") d.dll += n; else d.dlw += n; }
       const k = out.site.keys[`dl:${r.os}`] || (out.site.keys[`dl:${r.os}`] = [0, 0, 0]);
-      const a = age(r.day); if (a < 1) k[0] += n; if (a < 7) k[1] += n; k[2] += n;
+      const a = age(r.day); if (a < 1) k[0] += n; if (a < 7) k[1] += n; if (a < 30) k[2] += n;
     }
   }
   out.apps.rows = [...keyed].map(([x, n]) => { const [day, k] = x.split(" "); return { day, k, n }; });

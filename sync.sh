@@ -1,13 +1,13 @@
 #!/bin/bash
 # Sonela site (Linux) - get the newest version from GitHub and save your changes there (like Echo's / Aimdot's sync.sh).
 # THIS REPO IS PUBLIC (github.com/Resister0/sonela). `git add -A` is OK here only because nothing private lives in this
-# folder: no notes, no keys, no CLAUDE.md (private notes about the site are kept outside this repo).
+# folder: no notes, no keys (private notes about the site are kept outside this repo).
 # Never put private files here. As a safety net the script stops if a change contains a word from ../private-words.txt
 # (private master repo) or a home path.
-# Not while Claude sessions are working in this folder: it saves EVERYTHING, also their half-done edits.
+# Not while something else is working in this folder: it saves EVERYTHING, also half-done edits.
 set -e
 cd "$(dirname "$0")"
-# Sonela master (../CLAUDE.md, its own private repo Resister0/sonela-dev): save + get it first, whichever repo is synced
+# Sonela master folder (its own private repo): save + get it first, whichever repo is synced
 if [ -d ../.git ]; then
   { git -C .. add -A && { git -C .. diff --cached --quiet || git -C .. commit -q -m "Sync (Linux)"; } &&
     git -C .. pull -q --rebase --autostash && git -C .. push -q && echo "Sonela master: synced"; } ||
