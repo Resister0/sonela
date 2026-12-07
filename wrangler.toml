@@ -44,3 +44,11 @@ entrypoint = "HubStats"
 [[services]]
 binding = "ECHO_WEB"
 service = "echo-cloud"
+
+# the apps' daily ping (/aimdot/ping, /lasso/ping): at most 10 a minute per network (src/worker.js ping), in memory
+[[ratelimits]]
+name = "PING_LIMIT"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 10
+  period = 60

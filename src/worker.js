@@ -329,10 +329,22 @@ function count(env, ctx, app, kind, os, version) {
   if (ctx) ctx.waitUntil(run);
 }
 
-function ping(req, env, ctx, app, url) {
+// the network a request came from (/24 for IPv4, /48 for IPv6) - only used as the rate limiter's key, never stored
+export function netOf(req) {
+  const ip = req.headers.get("cf-connecting-ip") || "";
+  return ip.includes(":") ? ip.split(":").slice(0, 3).join(":") : ip.split(".").slice(0, 3).join(".");
+}
+
+async function ping(req, env, ctx, app, url) {
   const ok = new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
   // only the app itself (User-Agent "Aimdot/1.2.3" / "Lasso/0.1.0"), never a browser or a crawler
   if (!(req.headers.get("user-agent") || "").toLowerCase().startsWith(`${app}/`)) return ok;
+  // 7 Dec 2026: a script could send pings without end and blow up the numbers. Cloudflare's rate limiter
+  // (wrangler.toml PING_LIMIT, kept in memory, nothing stored) lets 10 a minute through per network; an app sends one a day.
+  if (env.PING_LIMIT) {
+    const { success } = await env.PING_LIMIT.limit({ key: `${app}:${netOf(req)}` }).catch(() => ({ success: true }));
+    if (!success) return ok;
+  }
   const os = ["windows", "linux"].includes(url.searchParams.get("os")) ? url.searchParams.get("os") : "other";
   const v = /^\d{1,4}\.\d{1,4}\.\d{1,6}(-(beta|dev)\.\d{1,6})?$/.test(url.searchParams.get("v") || "") ? url.searchParams.get("v") : "?";
   count(env, ctx, app, "user", os, v);

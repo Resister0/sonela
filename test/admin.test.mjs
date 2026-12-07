@@ -207,6 +207,17 @@ test("/stats redirects to /admin", async () => {
   assert.equal(r.headers.get("location"), "/admin");
 });
 
+test("pings over the per-network limit aren't counted (the limiter's key is the app + the network, nothing stored)", async () => {
+  const keys = [];
+  let left = 2;
+  const e = env({ PING_LIMIT: { limit: async ({ key }) => { keys.push(key); return { success: left-- > 0 }; } } });
+  for (let i = 0; i < 4; i++) await call(e, "/aimdot/ping?v=1.0.8&os=windows", { ua: "Aimdot/1.0.8" });
+  await Promise.all(e._wait);
+  const n = e.STATS.db.prepare("SELECT SUM(n) AS n FROM daily WHERE app = 'aimdot' AND kind = 'user' AND version = '1.0.8'").get().n;
+  assert.equal(n, 2);
+  assert.deepEqual([...new Set(keys)], ["aimdot:203.0.113"]);
+});
+
 test("a ping from the app counts a user (and an install when new=1) and shows up on /admin", async () => {
   const e = env();
   await call(e, "/lasso/ping?v=0.1.0&os=windows&new=1", { ua: "Lasso/0.1.0" });
