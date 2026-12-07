@@ -31,6 +31,7 @@
 // Nothing about the asker is stored (no IP, no ID) - the installer's privacy notice promises that.
 
 import { admin } from "./admin.js";
+import { runUptime } from "./uptime.js";
 
 const REPO = "Resister0/aimdot";
 // download button -> file name in the release (the first one that exists wins)
@@ -479,5 +480,9 @@ export default {
     }
     if (p === "/aimdot" || p === "/lasso") return appPage(req, env, p.slice(1));
     return env.ASSETS.fetch(req);
+  },
+  // every 5 minutes: is echoclip.link up (src/uptime.js)
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runUptime(env).catch((e) => console.log("uptime error", e && e.stack)));
   },
 };

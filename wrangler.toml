@@ -52,3 +52,9 @@ namespace_id = "1001"
   [ratelimits.simple]
   limit = 10
   period = 60
+
+# Uptime watch (src/uptime.js): every 5 minutes echoclip.link's health, update check and two pages; down / back again
+# goes to the private alert channel. Needs the secret once: npx wrangler secret put ALERT_WEBHOOK (the same channel
+# as echo-cloud's alerts). Without it the checks run and only the log says what's down.
+[triggers]
+crons = ["*/5 * * * *"]
