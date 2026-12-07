@@ -80,17 +80,38 @@ test("/admin = Echo's page with the switcher's settings, noindex, no-store, scri
   assert.ok(cfg.apps.every((a) => a.icon && a.note));
 });
 
-test("/admin/admin.js = Echo's admin.js", async () => {
-  const r = await call(env(), "/admin/admin.js");
+const withCookie = { cookie: `other=1; sonela_adm=${TOKEN}` };
+
+test("/admin/admin.js = Echo's admin.js only with the admin's sign-in cookie; anyone else gets the sign-in", async () => {
+  const r = await call(env(), "/admin/admin.js", { headers: withCookie });
   assert.match(r.headers.get("content-type"), /javascript/);
   assert.equal(await r.text(), "/* echo admin.js */");
+  for (const h of [{}, { cookie: "sonela_adm=adm_" + "cd".repeat(32) }, signed]) {
+    const t = await (await call(env(), "/admin/admin.js", { headers: h })).text();
+    assert.doesNotMatch(t, /echo admin\.js/);
+    assert.match(t, /\/auth\/verify/);
+  }
+});
+
+test("the sign-in sets the cookie, signing out takes it away, an older saved token can get one", async () => {
+  const e = env();
+  e.ECHO_WEB = { fetch: async () => new Response(JSON.stringify({ token: TOKEN }), { status: 200, headers: { "content-type": "application/json" } }) };
+  const v = await call(e, "/admin/echo/auth/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "a@example.com", code: "123456" }) });
+  assert.equal((await v.json()).token, TOKEN);
+  assert.match(v.headers.get("set-cookie"), new RegExp(`^sonela_adm=${TOKEN}; Path=/admin; Max-Age=\\d+; HttpOnly; Secure; SameSite=Strict$`));
+  const out = await call(e, "/admin/echo/auth/logout", { method: "POST", headers: signed });
+  assert.match(out.headers.get("set-cookie"), /^sonela_adm=; .*Max-Age=0/);
+  assert.match((await call(env(), "/admin/session", { method: "POST", headers: signed })).headers.get("set-cookie"), /^sonela_adm=adm_/);
+  const bad = await call(env(), "/admin/session", { method: "POST", headers: { authorization: "Bearer adm_" + "cd".repeat(32) } });
+  assert.equal(bad.status, 403);
+  assert.equal(bad.headers.get("set-cookie"), null);
 });
 
 test("Echo's page changed shape: a clear error instead of a broken page", async () => {
   const e = env();
   e.ECHO = { ...e.ECHO, adminFiles: async () => ({ html: "<html>new</html>", js: "" }) };
   assert.equal((await call(e, "/admin")).status, 502);
-  assert.equal((await call(e, "/admin/admin.js")).status, 502);
+  assert.equal((await call(e, "/admin/admin.js", { headers: withCookie })).status, 502);
 });
 
 test("Echo's own calls go to echo-cloud unchanged (with the visitor's IP for Echo's limits); the sign-in is always the admin one", async () => {

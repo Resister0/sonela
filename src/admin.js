@@ -14,6 +14,7 @@
 //
 // A new app counted here = its APPS entry in worker.js (name, note, icon): it shows up in the switcher by itself.
 
+import { SIGNIN_JS } from "./admin-signin.js";
 const ECHO_SITE = "https://echoclip.link";
 const ECHO_CALLS = new Set(["POST /auth/start", "POST /auth/verify", "POST /auth/logout", "GET /admin/stats", "POST /admin/release",
   "POST /admin/takedown", "POST /admin/profile-takedown", "POST /admin/profile-handle", "POST /admin/badge", "GET /admin/mods", "POST /admin/mods",
@@ -29,6 +30,12 @@ const HEAD = {
   "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://echoclip.link; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...HEAD, "content-type": "application/json" } });
+// The admin session as a cookie as well: a <script src> can't send the token header, and without a check admin.js went
+// to anyone who asked for it (7 Dec 2026). HttpOnly + only for /admin, so no page script ever reads it.
+const COOKIE = "sonela_adm";
+const cookieOf = (req) => ((req.headers.get("cookie") || "").split(/;\s*/).map((c) => c.split("=")).find((c) => c[0] === COOKIE) || [])[1] || "";
+const cookie = (t, age) => `${COOKIE}=${t}; Path=/admin; Max-Age=${age}; HttpOnly; Secure; SameSite=Strict`;
+const tokenOk = (t) => /^adm_[0-9a-f]{64}$/.test(t);
 
 // the switcher's list: Echo first, then every app counted here
 export function appList(apps) {
@@ -44,9 +51,20 @@ export async function admin(req, env, opts) {
   try {
     if (path === "/admin" && (req.method === "GET" || req.method === "HEAD")) return await page(env, opts.apps);
     if (path === "/admin/admin.js" && req.method === "GET") {
+      const t = cookieOf(req);
+      // not signed in: the sign-in only, never the admin page's own code
+      if (!tokenOk(t) || !(await env.ECHO.isAdmin(t))) {
+        return new Response(SIGNIN_JS, { headers: { ...HEAD, "content-type": "text/javascript; charset=utf-8", vary: "cookie" } });
+      }
       const { js } = await env.ECHO.adminFiles();
       if (!js) return new Response("// echo-cloud sent no admin.js", { status: 502, headers: { ...HEAD, "content-type": "text/javascript" } });
-      return new Response(js, { headers: { ...HEAD, "content-type": "text/javascript; charset=utf-8" } });
+      return new Response(js, { headers: { ...HEAD, "content-type": "text/javascript; charset=utf-8", vary: "cookie" } });
+    }
+    // a token saved before the cookie existed gets one (the sign-in script asks once)
+    if (path === "/admin/session" && req.method === "POST") {
+      const t = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+      if (!tokenOk(t) || !(await env.ECHO.isAdmin(t))) return json({ error: "Signed out - sign in again" }, 403);
+      return new Response(JSON.stringify({ ok: true }), { headers: { ...HEAD, "content-type": "application/json", "set-cookie": cookie(t, 30 * DAY) } });
     }
     let m = path.match(/^\/admin\/echo(\/[a-z/-]+)$/);
     if (m) return await passOn(req, env, m[1]);
@@ -89,7 +107,16 @@ async function passOn(req, env, p) {
   // a GET keeps its query (29 Nov 2026: /admin/stats?days= - how far back the date bar goes)
   const q = req.method === "GET" ? new URL(req.url).search : "";
   const r = await env.ECHO_WEB.fetch(new Request(ECHO_SITE + p + q, { method: req.method, headers: h, body }));
-  return new Response(r.body, { status: r.status, headers: { ...HEAD, "content-type": r.headers.get("content-type") || "application/json" } });
+  const out = { ...HEAD, "content-type": r.headers.get("content-type") || "application/json" };
+  // the sign-in also sets the cookie that lets admin.js through; signing out takes it away
+  if (p === "/auth/logout") out["set-cookie"] = cookie("", 0);
+  if (p === "/auth/verify" && r.ok) {
+    const text = await r.text();
+    let j = {}; try { j = JSON.parse(text); } catch { }
+    if (tokenOk(String(j.token || ""))) out["set-cookie"] = cookie(j.token, 30 * DAY);
+    return new Response(text, { status: r.status, headers: out });
+  }
+  return new Response(r.body, { status: r.status, headers: out });
 }
 
 async function appStats(req, env, opts, id) {
