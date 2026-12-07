@@ -31,7 +31,9 @@ const schema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
 const day = (ago = 0) => new Date(Date.now() - ago * 86400e3).toISOString().slice(0, 10);
 const ORIGIN = "https://sonela.app";
 const TOKEN = "adm_" + "ab".repeat(32);
-const assets = { fetch: async (r) => new Response(new URL(r.url).pathname === "/404" ? "not found page" : "asset", { status: new URL(r.url).pathname === "/404" ? 404 : 200 }) };
+const SIGNIN_FILE = readFileSync(new URL("../public/admin-signin.js", import.meta.url), "utf8");
+const assets = { fetch: async (r) => { const p = new URL(r.url).pathname;
+  return p === "/admin-signin.js" ? new Response(SIGNIN_FILE) : new Response(p === "/404" ? "not found page" : "asset", { status: p === "/404" ? 404 : 200 }); } };
 // a cut-down copy of Echo's admin.html (the parts the hub changes)
 const ECHO_HTML = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Echo stats</title>\n<style>body{}</style>\n</head>\n<body>\n<main id="app"></main>\n<script src="/admin.js"></script>\n</body>\n</html>`;
 // stands in for echo-cloud: HubStats (ECHO) and its normal fetch (ECHO_WEB), which records what it was sent
@@ -91,6 +93,12 @@ test("/admin/admin.js = Echo's admin.js only with the admin's sign-in cookie; an
     assert.doesNotMatch(t, /echo admin\.js/);
     assert.match(t, /\/auth\/verify/);
   }
+});
+
+test("the sign-in script runs as it is in a browser: no build helpers, valid on its own", () => {
+  // 7 Dec 2026: sent as a function's source, it carried the bundler's __name() and the page stayed empty
+  assert.doesNotMatch(SIGNIN_FILE, /__name|\bimport\b|\bexport\b/);
+  assert.doesNotThrow(() => new Function(SIGNIN_FILE));
 });
 
 test("the sign-in sets the cookie, signing out takes it away, an older saved token can get one", async () => {

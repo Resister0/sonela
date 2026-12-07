@@ -14,7 +14,6 @@
 //
 // A new app counted here = its APPS entry in worker.js (name, note, icon): it shows up in the switcher by itself.
 
-import { SIGNIN_JS } from "./admin-signin.js";
 const ECHO_SITE = "https://echoclip.link";
 const ECHO_CALLS = new Set(["POST /auth/start", "POST /auth/verify", "POST /auth/logout", "GET /admin/stats", "POST /admin/release",
   "POST /admin/takedown", "POST /admin/profile-takedown", "POST /admin/profile-handle", "POST /admin/badge", "GET /admin/mods", "POST /admin/mods",
@@ -54,7 +53,9 @@ export async function admin(req, env, opts) {
       const t = cookieOf(req);
       // not signed in: the sign-in only, never the admin page's own code
       if (!tokenOk(t) || !(await env.ECHO.isAdmin(t))) {
-        return new Response(SIGNIN_JS, { headers: { ...HEAD, "content-type": "text/javascript; charset=utf-8", vary: "cookie" } });
+        // the sign-in is a plain file in public/ (no bundler between it and the browser)
+        const signin = await (await env.ASSETS.fetch(new Request(new URL("/admin-signin.js", req.url)))).text();
+        return new Response(signin, { headers: { ...HEAD, "content-type": "text/javascript; charset=utf-8", vary: "cookie" } });
       }
       const { js } = await env.ECHO.adminFiles();
       if (!js) return new Response("// echo-cloud sent no admin.js", { status: 502, headers: { ...HEAD, "content-type": "text/javascript" } });
