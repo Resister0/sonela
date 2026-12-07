@@ -18,7 +18,7 @@ import { SIGNIN_JS } from "./admin-signin.js";
 const ECHO_SITE = "https://echoclip.link";
 const ECHO_CALLS = new Set(["POST /auth/start", "POST /auth/verify", "POST /auth/logout", "GET /admin/stats", "POST /admin/release",
   "POST /admin/takedown", "POST /admin/profile-takedown", "POST /admin/profile-handle", "POST /admin/badge", "GET /admin/mods", "POST /admin/mods",
-  "GET /admin/premium", "POST /admin/premium", "POST /admin/person",
+  "GET /admin/premium", "POST /admin/premium", "POST /admin/person", "GET /admin/switches", "POST /admin/switches",
   // the People tab's panel: what /mod does for one person (the admin's session counts as a moderator there)
   "GET /mod/person", "POST /mod/suspend", "POST /mod/warn", "POST /mod/note", "POST /mod/clean", "POST /mod/hide", "POST /mod/restore", "POST /mod/hidec", "POST /mod/dismiss"]);
 const DAY = 86400;
