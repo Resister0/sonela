@@ -16,6 +16,13 @@ test("a check: status, the health answer, no answer", async () => {
   assert.equal(await probe(CHECKS[2], async () => { throw new Error("network down"); }), "network down");
 });
 
+test("the database check says why it failed", async () => {
+  const db = CHECKS.find((c) => c.url.endsWith("/health/db"));
+  assert.equal(await probe(db, async () => res(200, { ok: true, ms: 40 })), "");
+  assert.equal(await probe(db, async () => res(503, { ok: false, why: "database: no answer in 8 s" })), "database: no answer in 8 s");
+  assert.equal(await probe(db, async () => res(503, null)), "HTTP 503");
+});
+
 test("the update check never counts: its agent is one echo-cloud answers by hand", async () => {
   let agent = "";
   await probe(CHECKS[1], async (_u, o) => { agent = o.headers["user-agent"]; return res(204); });

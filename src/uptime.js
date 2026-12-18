@@ -10,6 +10,8 @@ export const CHECKS = [
   { name: "Echo update check", url: "https://echoclip.link/update/windows/x86_64/2.0.0", ok: [200, 204] },
   { name: "echoclip.link home page", url: "https://echoclip.link/" },
   { name: "Community page (database)", url: "https://echoclip.link/clips" },
+  // 18 Dec 2026: /health answers without the database now, so a slow database shows as its own line
+  { name: "echoclip.link database", url: "https://echoclip.link/health/db", json: true },
 ];
 const AGENT = "node-sonela-uptime";
 const TABLE = "CREATE TABLE IF NOT EXISTS uptime (name TEXT PRIMARY KEY, since INTEGER NOT NULL)";
@@ -18,7 +20,11 @@ const TABLE = "CREATE TABLE IF NOT EXISTS uptime (name TEXT PRIMARY KEY, since I
 export async function probe(c, get = fetch, ms = 10000) {
   try {
     const r = await get(c.url, { headers: { "user-agent": AGENT }, signal: AbortSignal.timeout(ms), redirect: "manual" });
-    if (!(c.ok || [200]).includes(r.status)) return `HTTP ${r.status}`;
+    if (!(c.ok || [200]).includes(r.status)) {
+      // the database check says why it failed ("database: no answer in 8 s")
+      const j = c.json ? await r.json().catch(() => null) : null;
+      return (j && typeof j.why === "string" && j.why.slice(0, 120)) || `HTTP ${r.status}`;
+    }
     if (c.json) {
       const j = await r.json().catch(() => null);
       if (!j || j.ok !== true) return "health check didn't say ok";
